@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Logic Lift - Twój Dziennik</title>
+    
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💪</text></svg>">
+
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        body { background-color: #f8fafc; -webkit-tap-highlight-color: transparent; }
+        /* Płynne pojawianie się elementów */
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        function App() {
+            // --- STAN APLIKACJI ---
+            const [currentSession, setCurrentSession] = useState([]);
+            const [history, setHistory] = useState([]);
+            const [weight, setWeight] = useState('');
+            const [reps, setReps] = useState('');
+
+            // Ładowanie historii przy starcie
+            useEffect(() => {
+                const saved = localStorage.getItem('logicLiftHistory');
+                if (saved) setHistory(JSON.parse(saved));
+            }, []);
+
+            // --- LOGIKA ---
+            const addSet = (e) => {
+                e.preventDefault();
+                if (!weight || !reps) return;
+                
+                const newSet = {
+                    id: Date.now(),
+                    weight: parseFloat(weight.replace(',', '.')),
+                    reps: parseInt(reps)
+                };
+                
+                setCurrentSession([...currentSession, newSet]);
+                setWeight(''); // Czyści tylko wagę, jeśli chcesz (lub zostaw wagę, usuń reps)
+                // setReps(''); // Opcjonalnie: można nie czyścić wagi, bo często robimy ten sam ciężar
+            };
+
+            const removeSet = (id) => {
+                setCurrentSession(currentSession.filter(s => s.id !== id));
+            };
+
+            const saveWorkout = () => {
+                if (currentSession.length === 0) return;
+                
+                // Tworzymy wpis treningu
+                const workout = {
+                    id: Date.now(),
+                    date: new Date().toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' }),
+                    fullDate: new Date().toLocaleString(),
+                    sets: currentSession,
+                    volume: currentSession.reduce((acc, s) => acc + (s.weight * s.reps), 0)
+                };
+
+                const newHistory = [workout, ...history];
+                setHistory(newHistory);
+                localStorage.setItem('logicLiftHistory', JSON.stringify(newHistory));
+                setCurrentSession([]);
+                
+                // Feedback wibracją (działa na Androidzie)
+                if (navigator.vibrate) navigator.vibrate(200);
+            };
+
+            const clearHistory = () => {
+                if(confirm("Usunąć całą historię?")) {
+                    setHistory([]);
+                    localStorage.removeItem('logicLiftHistory');
+                }
+            };
+
+            // --- WIDOK ---
+            return (
+                <div className="max-w-md mx-auto min-h-screen bg-white shadow-2xl flex flex-col font-sans text-slate-800">
+                    
+                    {/* Header */}
+                    <div className="bg-slate-900 text-white p-5 sticky top-0 z-10 shadow-md flex justify-between items-center">
+                        <div>
+                            <h1 className="text-xl font-bold tracking-tight">Logic Lift</h1>
+                            <p className="text-xs text-slate-400">Prosty tracker siłowy</p>
+                        </div>
+                        {currentSession.length > 0 && (
+                            <div className="text-right">
+                                <span className="block text-2xl font-bold text-green-400">{currentSession.length}</span>
+                                <span className="text-[10px] uppercase text-slate-400">Serii dzisiaj</span>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="flex-1 p-4 space-y-6 overflow-y-auto pb-20">
+                        
+                        {/* INPUT FORM */}
+                        <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 shadow-sm">
+                            <form onSubmit={addSet} className="flex gap-3">
+                                <div className="flex-1">
+                                    <label className="text-xs font-bold text-slate-400 uppercase ml-1">Ciężar (kg)</label>
+                                    <input 
+                                        type="number" step="0.5" inputMode="decimal"
+                                        value={weight} onChange={e => setWeight(e.target.value)}
+                                        className="w-full mt-1 p-3 text-lg font-bold text-slate-900 bg-white border-2 border-slate-200 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                                        placeholder="0"
+                                    />
+                                </div>
+                                <div className="flex-1">
+                                    <label className="text-xs font-bold text-slate-400 uppercase ml-1">Powtórzenia</label>
+                                    <input 
+                                        type="number" inputMode="numeric"
+                                        value={reps} onChange={e => setReps(e.target.value)}
+                                        className="w-full mt-1 p-3 text-lg font-bold text-slate-900 bg-white border-2 border-slate-200 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                                        placeholder="0"
+                                    />
+                                </div>
+                                <button type="submit" className="self-end mb-[2px] bg-blue-600 active:bg-blue-700 text-white p-4 rounded-lg font-bold shadow-lg shadow-blue-200 transition-transform active:scale-95">
+                                    +
+                                </button>
+                            </form>
+                        </div>
+
+                        {/* AKTUALNA LISTA (Dzisiaj) */}
+                        {currentSession.length > 0 && (
+                            <div className="fade-in">
+                                <h3 className="text-xs font-bold text-slate-400 uppercase mb-2 ml-1">Obecna sesja</h3>
+                                <ul className="space-y-2">
+                                    {currentSession.map((set, i) => (
+                                        <li key={set.id} className="flex justify-between items-center bg-white border border-slate-100 p-3 rounded-lg shadow-sm">
+                                            <div className="flex items-center gap-3">
+                                                <span className="text-slate-300 font-bold text-sm">#{i + 1}</span>
+                                                <span className="text-lg font-bold text-slate-800">{set.weight} kg</span>
+                                                <span className="text-slate-300">x</span>
+                                                <span className="text-lg font-bold text-blue-600">{set.reps}</span>
+                                            </div>
+                                            <button onClick={() => removeSet(set.id)} className="text-red-300 hover:text-red-500 px-2 py-1">✕</button>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <button onClick={saveWorkout} className="w-full mt-4 bg-slate-800 text-white py-4 rounded-lg font-bold shadow-lg active:scale-[0.98] transition-transform">
+                                    Zakończ trening i zapisz
+                                </button>
+                            </div>
+                        )}
+
+                        {/* HISTORIA */}
+                        <div className="pt-6 border-t border-slate-100">
+                            <h3 className="text-xs font-bold text-slate-400 uppercase mb-4 ml-1">Historia treningów</h3>
+                            {history.length === 0 ? (
+                                <p className="text-center text-slate-400 text-sm py-4">Pusto. Zrób pierwszy trening!</p>
+                            ) : (
+                                <div className="space-y-3">
+                                    {history.map(workout => (
+                                        <div key={workout.id} className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
+                                            <div className="flex justify-between items-center mb-2 pb-2 border-b border-slate-50">
+                                                <span className="font-bold text-slate-700">{workout.date}</span>
+                                                <span className="text-xs text-slate-400">Objętość: {workout.volume} kg</span>
+                                            </div>
+                                            <div className="flex flex-wrap gap-2">
+                                                {workout.sets.map((s, i) => (
+                                                    <span key={i} className="text-xs bg-slate-100 text-slate-600 px-2 py-1 rounded">
+                                                        <strong>{s.weight}</strong>x{s.reps}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ))}
+                                    <button onClick={clearHistory} className="block w-full text-center text-xs text-red-300 mt-6 py-2">Resetuj wszystko</button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
